@@ -1,498 +1,442 @@
-# 🛍️ EasyShop - Modern E-commerce Platform
+# 🛍️ EasyShop: E-commerce Platform with an End-to-End DevOps Pipeline
 
-[![Next.js](https://img.shields.io/badge/Next.js-14.1.0-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0.0-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-8.1.1-green?style=flat-square&logo=mongodb)](https://www.mongodb.com/)
-[![Redux](https://img.shields.io/badge/Redux-2.2.1-purple?style=flat-square&logo=redux)](https://redux.js.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Next.js](https://img.shields.io/badge/Next.js-14.1.0-black?style=flat-square&logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=flat-square&logo=typescript)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-green?style=flat-square&logo=mongodb)
+![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-EKS-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?style=flat-square&logo=terraform&logoColor=white)
+![Jenkins](https://img.shields.io/badge/Jenkins-CI-D24939?style=flat-square&logo=jenkins&logoColor=white)
+![Argo CD](https://img.shields.io/badge/Argo_CD-GitOps-EF7B4D?style=flat-square&logo=argo&logoColor=white)
 
-EasyShop is a modern, full-stack e-commerce platform built with Next.js 14, TypeScript, and MongoDB. It features a beautiful UI with Tailwind CSS, secure authentication, real-time cart updates, and a seamless shopping experience.
+EasyShop is a full-stack e-commerce app built with **Next.js 14, TypeScript and MongoDB**. This repository also contains everything needed to ship it: **Dockerfiles, a Docker Compose stack, Terraform for AWS (VPC + EKS + a Jenkins server), a Jenkins CI pipeline, Kubernetes manifests, and an Argo CD GitOps workflow with HTTPS via cert-manager.**
+
+![EasyShop deployed](./public/Deployed.png)
+
+---
+
+## 📑 Table of Contents
+
+- [Features](#-features)
+- [Application Architecture](#-application-architecture)
+- [DevOps Architecture](#-devops-architecture)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Quick Start with Docker Compose](#-quick-start-with-docker-compose)
+- [Environment Variables](#-environment-variables)
+- [Docker Images](#-docker-images)
+- [Infrastructure with Terraform](#-infrastructure-with-terraform)
+- [CI: Jenkins Pipeline](#-ci-jenkins-pipeline)
+- [CD: Argo CD and Kubernetes](#-cd-argo-cd-and-kubernetes)
+- [Ingress and HTTPS](#-ingress-and-https)
+- [Local Development](#-local-development)
+- [Before You Deploy](#-before-you-deploy)
+
+---
 
 ## ✨ Features
 
-- 🎨 Modern and responsive UI with dark mode support
-- 🔐 Secure JWT-based authentication
-- 🛒 Real-time cart management with Redux
-- 📱 Mobile-first design approach
-- 🔍 Advanced product search and filtering
-- 💳 Secure checkout process
-- 📦 Multiple product categories
-- 👤 User profiles and order history
-- 🌙 Dark/Light theme support
+- **9 shop categories:** gadgets, grocery, bakery, clothing, makeup, bags, furniture, books, medicine
+- **Product browsing:** category pages, filters (price, colors), sorting, search, pagination, featured products and offers
+- **Authentication:** register, login and logout with JWT; middleware protects `/checkout`, `/profile` and `/admin`
+- **Cart:** managed with Redux Toolkit and backed by API routes
+- **Checkout and orders:** checkout flow, order history and order details
+- **User profile:** profile form, change password and wishlist
+- **Dark and light theme**, responsive layout with a mobile menu and bottom navigation
+- **Seed data:** 516 products and 4 users, loaded into MongoDB by a migration script (`.db/db.json`)
 
-## 🏗️ Architecture
+---
 
-EasyShop follows a three-tier architecture pattern:
+## 🏗️ Application Architecture
 
-### 1. Presentation Tier (Frontend)
-- Next.js React Components
-- Redux for State Management
-- Tailwind CSS for Styling
-- Client-side Routing
-- Responsive UI Components
+EasyShop is a three-tier app, and the frontend and backend live in the same Next.js project.
 
-### 2. Application Tier (Backend)
-- Next.js API Routes
-- Business Logic
-- Authentication & Authorization
-- Request Validation
-- Error Handling
-- Data Processing
-
-### 3. Data Tier (Database)
-- MongoDB Database
-- Mongoose ODM
-- Data Models
-- CRUD Operations
-- Data Validation
-
-## PreRequisites
-
-> [!IMPORTANT]  
-> Before you begin setting up this project, make sure the following tools are installed and configured properly on your system:
-
-## Setup & Initialization <br/>
-
-### 1. Install Terraform
-* Install Terraform<br/>
-#### Linux & macOS
-```bash
-curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo apt-key add -
-sudo apt-add-repository "deb [arch=amd64] https://apt.releases.hashicorp.com $(lsb_release -cs) main"
-sudo apt-get update && sudo apt-get install terraform
-```
-### Verify Installation
-```bash
-terraform -v
-```
-### Initialize Terraform
-```bash
-terraform init
-```
-### 2. Install AWS CLI
-AWS CLI (Command Line Interface) allows you to interact with AWS services directly from the command line.
-
-```bash
-curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-sudo apt install unzip
-unzip awscliv2.zip
-sudo ./aws/install
+```mermaid
+flowchart LR
+    U[Browser] --> N[Next.js App Router<br/>React + Redux]
+    N --> A[Next.js API Routes<br/>auth, cart, orders, products]
+    A --> M[Mongoose models<br/>user, product, cart, order]
+    M --> DB[(MongoDB)]
 ```
 
- ```aws configure```
+| API route | Purpose |
+|-----------|---------|
+| `/api/auth/register`, `login`, `logout`, `me`, `check` | Authentication |
+| `/api/products`, `/api/products/[productId]` | Product listing and detail |
+| `/api/products/featured`, `/api/products/books` | Featured products and books |
+| `/api/singleProduct/[slug]` | Single product by slug |
+| `/api/cart`, `/api/cart/[productId]` | Cart operations |
+| `/api/orders`, `/api/orders/[orderId]` | Orders |
 
-> #### This will prompt you to enter:<br/>
-- **AWS Access Key ID:**<br/>
-- **AWS Secret Access Key:**<br/>
-- **Default region name:**<br/>
-- **Default output format:**<br/>
+---
 
-> [!NOTE] 
-> Make sure the IAM user you're using has the necessary permissions. You’ll need an AWS IAM Role with programmatic access enabled, along with the Access Key and Secret Key.
+## 🔄 DevOps Architecture
 
-## Getting Started
+```mermaid
+flowchart LR
+    DEV[Developer push] --> J
 
-> Follow the steps below to get your infrastructure up and running using Terraform:<br/>
+    subgraph CI[CI: Jenkins on EC2]
+        direction TB
+        J[Clone repo] --> B[Build app and migration images<br/>in parallel]
+        B --> T[Unit tests]
+        T --> S[Trivy security scan]
+        S --> P[Push to Docker Hub<br/>in parallel]
+        P --> U[Update image tags in<br/>kubernetes/ manifests]
+    end
 
-1. **Clone the Repository:**
-First, clone this repo to your local machine:<br/>
+    U --> G[(GitHub repo)]
+    G --> AC[Argo CD<br/>automatic sync]
+
+    subgraph EKS[AWS EKS cluster]
+        AC --> D[easyshop Deployment<br/>+ HPA]
+        D --> MG[(MongoDB StatefulSet)]
+        ING[NGINX Ingress<br/>+ cert-manager TLS] --> D
+    end
+
+    USER[Users] --> ING
+```
+
+The flow is GitOps: Jenkins never touches the cluster. It builds and pushes images, then commits the new image tag to `kubernetes/`. Argo CD watches that folder and syncs the cluster.
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Technologies |
+|-------|--------------|
+| Frontend | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Radix UI, Framer Motion, React Hook Form + Zod |
+| State | Redux Toolkit, React Redux |
+| Backend | Next.js API routes, Mongoose, bcryptjs, jsonwebtoken, jose, next-auth |
+| Database | MongoDB |
+| Containers | Docker (multi-stage builds), Docker Compose |
+| CI | Jenkins (declarative pipeline + shared library), Trivy |
+| CD | Argo CD, Kubernetes manifests |
+| Infrastructure | Terraform, AWS (VPC, EKS, EC2) |
+| Networking and TLS | NGINX Ingress Controller, cert-manager, Let's Encrypt |
+
+---
+
+## 📁 Project Structure
+
+```
+.
+├── src/
+│   ├── app/                    # Pages and API routes (App Router)
+│   │   ├── api/                  # auth, cart, orders, products
+│   │   ├── (auth)/               # login, register
+│   │   ├── checkout/ · profile/ · shops/ · products/ · offers/ · contact/
+│   ├── components/             # UI, cards, filters, forms, sliders, profile
+│   ├── lib/                    # db connection, auth utils, Mongoose models, Redux store
+│   ├── data/                   # categories, colors, shops
+│   └── middleware.ts           # route protection
+├── public/                     # product, banner and category images
+├── scripts/
+│   ├── migrate-data.ts         # seeds MongoDB from .db/db.json
+│   └── Dockerfile.migration    # image that runs the migration
+├── .db/db.json                 # seed data: 516 products, 4 users
+│
+├── Dockerfile                  # production image (multi-stage)
+├── Dockerfile.dev              # alternative multi-stage image with extra env settings
+├── docker-compose.yml          # mongodb + migration + app
+├── ecosystem.config.cjs        # PM2 cluster config
+├── Jenkinsfile                 # CI pipeline
+├── JENKINS.md                  # Jenkins setup guide
+│
+├── kubernetes/                 # manifests applied by Argo CD
+│   ├── 00-cluster-issur.yaml     # Let's Encrypt ClusterIssuer
+│   ├── 01-namespace.yml
+│   ├── 02-mongodb-pv.yaml · 03-mongodb-pvc.yml
+│   ├── 04-configmap.yml · 05-secrets.yml
+│   ├── 06-mongodb-service.yml · 07-mongodb-statefulsets.yml
+│   ├── 08-easyshop-deployment.yml · 09-easyshop-service.yml
+│   ├── 10-ingress.yml · 11-hpa-yml
+│   └── 12-migration-job.yml
+│
+└── terraform/
+    ├── provider.tf · versions.tf · variables.tf · outputs.tf
+    ├── vpc.tf                  # VPC with public, private and intra subnets
+    ├── eks.tf                  # EKS cluster and managed node group
+    ├── ec2.tf                  # Jenkins / bastion EC2 instance
+    └── install_tools.sh        # EC2 user data: Jenkins, Docker, Trivy, AWS CLI, Helm, kubectl
+```
+
+---
+
+## 🚀 Quick Start with Docker Compose
+
+**Requirement:** Docker. You don't need Node.js or MongoDB installed.
+
+**1. Clone the repository**
+
 ```bash
 git clone https://github.com/imVikash-ai/e-commerce-app.git
+cd e-commerce-app
+```
+
+**2. Create `.env.local`** in the project root (see [Environment Variables](#-environment-variables)):
+
+```env
+MONGODB_URI=mongodb://easyshop-mongodb:27017/easyshop
+NEXTAUTH_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=http://localhost:3000/api
+NEXTAUTH_SECRET=<output of: openssl rand -base64 32>
+JWT_SECRET=<output of: openssl rand -hex 32>
+```
+
+**3. Start everything**
+
+```bash
+docker compose up -d        # start
+docker compose logs -f      # follow logs
+docker compose down         # stop
+```
+
+Open **http://localhost:3000**.
+
+Compose starts three services in order:
+
+| Service | Image / build | Role |
+|---------|---------------|------|
+| `mongodb` | `mongo:latest` | Database, with a `mongosh` ping healthcheck and the `mongodb_data` volume |
+| `migration` | `scripts/Dockerfile.migration` | Seeds the database. Starts only after MongoDB is **healthy** |
+| `app` | `Dockerfile` | The Next.js app on port 3000. Starts only after the migration **completes successfully** |
+
+<details>
+<summary><b>Run the containers manually instead of Compose</b></summary>
+
+```bash
+docker network create easyshop-network
+
+docker run -d --name easyshop-mongodb --network easyshop-network \
+  -p 27017:27017 -v mongodb_data:/data/db mongo:latest
+
+docker build -t easyshop .
+docker build -t easyshop-migration -f scripts/Dockerfile.migration .
+
+docker run --rm --network easyshop-network --env-file .env.local easyshop-migration
+
+docker run -d --name easyshop --network easyshop-network \
+  -p 3000:3000 --env-file .env.local easyshop:latest
+```
+</details>
+
+---
+
+## 🔐 Environment Variables
+
+| Variable | Purpose |
+|----------|---------|
+| `MONGODB_URI` | MongoDB connection string (`mongodb://easyshop-mongodb:27017/easyshop` in Compose, `mongodb://mongodb-service:27017/easyshop` in Kubernetes) |
+| `NEXTAUTH_URL` | Public URL of the app |
+| `NEXT_PUBLIC_API_URL` | Public URL of the API, for example `http://localhost:3000/api` |
+| `NEXTAUTH_SECRET` | NextAuth secret: `openssl rand -base64 32` |
+| `JWT_SECRET` | JWT signing secret: `openssl rand -hex 32` |
+
+---
+
+## 🐳 Docker Images
+
+| File | What it builds |
+|------|----------------|
+| `Dockerfile` | **Multi-stage** production image on `node:18-alpine`. The `builder` stage runs `npm ci` and `npm run build`. The `runner` stage copies only the Next.js **standalone** output, static files and `public/`, and runs `node server.js` on port 3000. |
+| `Dockerfile.dev` | A similar multi-stage image that disables Next.js telemetry, sets `NEXT_PUBLIC_API_URL` at build time and binds to `0.0.0.0`. |
+| `scripts/Dockerfile.migration` | Runs `scripts/migrate-data.ts` with `ts-node` to seed MongoDB. Also used as the Kubernetes migration Job image. |
+
+`next.config.js` sets `output: 'standalone'`, which is what keeps the runtime image small. `.dockerignore` excludes `node_modules`, `.next`, env files, `.git` and markdown files from the build context.
+
+---
+
+## ☁️ Infrastructure with Terraform
+
+The `terraform/` folder creates the AWS infrastructure in **us-east-2**.
+
+| File | Resources |
+|------|-----------|
+| `vpc.tf` | VPC `10.0.0.0/16` across 2 AZs with public, private and intra subnets and a NAT gateway. Subnets are tagged for load balancers. |
+| `eks.tf` | EKS cluster (`terraform-aws-modules/eks` v19.15.1) with CoreDNS, kube-proxy and VPC CNI add-ons, and a managed node group of **SPOT** `t3.large` nodes (desired 2, min 1, max 3, 35 GB disk) |
+| `ec2.tf` | Ubuntu 24.04 `t3.medium` instance (25 GB gp3) named `Jenkins-Automate`, with a key pair and a security group for ports 22, 80, 443 and 8080 |
+| `install_tools.sh` | EC2 user data that installs **Java 21, Jenkins, Docker, Trivy, AWS CLI, Helm and kubectl**, and adds the `jenkins` user to the `docker` group |
+| `outputs.tf` | Region, VPC ID, EKS cluster name and endpoint, EC2 public IP, EKS node public IPs |
+
+**Prerequisites:** [Terraform](https://developer.hashicorp.com/terraform/install) >= 1.3 and the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) configured with `aws configure` (an IAM user with programmatic access).
+
+```bash
 cd terraform
-```
-2. **Generate SSH Key Pair:**
-Create a new SSH key to access your EC2 instance:
-```bash
-ssh-keygen -f terra-key
-```
-This will prompt you to create a new key file named terra-key.
 
-3. **Private key permission:** Change your private key permission:
-```bash
+ssh-keygen -f terra-key          # creates terra-key and terra-key.pub (ec2.tf reads terra-key.pub)
 chmod 400 terra-key
-```
 
-4. **Initialize Terraform:**
-Initialize the Terraform working directory to download required providers:
-```bash
 terraform init
-```
-5. **Review the Execution Plan:**
-Before applying changes, always check the execution plan:
-```bash
 terraform plan
+terraform apply                  # type "yes" to confirm
 ```
-6. **Apply the Configuration:**
-Now, apply the changes and create the infrastructure:
-```bash
-terraform apply
-```
-> Confirm with `yes` when prompted.
 
-7. **Access Your EC2 Instance;** <br/>
-After deployment, grab the public IP of your EC2 instance from the output or AWS Console, then connect using SSH:
+Connect to the server and the cluster:
+
 ```bash
 ssh -i terra-key ubuntu@<public-ip>
-```
-8. **Update your kubeconfig:**
-wherever you want to access your eks wheather it is yur local machine or bastion server this command will help you to interact with your eks.
-> [!CAUTION]
-> you need to configure aws cli first to execute this command:
 
-```bash
-aws configure
-```
-
-```bash
-aws eks --region eu-west-1 update-kubeconfig --name eks-cluster
-```
-9. **Check your cluster:**
-```bash
+aws eks --region <region> update-kubeconfig --name <eks-cluster-name>
 kubectl get nodes
 ```
 
-## Jenkins Setup Steps
-> [!TIP]
-> Check if jenkins service is running:
+Use the region and cluster name that Terraform prints in its outputs.
 
-```bash
-sudo systemctl status jenkins
-```
-## Steps to Access Jenkins & Install Plugins
+---
 
-#### 1. **Open Jenkins in Browser:**
-> Use your public IP with port 8080:
->**http://<public_IP>:8080**
+## 🔧 CI: Jenkins Pipeline
 
-#### 2. **Initial Admin password:**
-> Start the service and get the Jenkins initial admin password:
-> ```bash
-> sudo cat /var/lib/jenkins/secrets/initialAdminPassword
-> ```
+Jenkins runs on the EC2 instance that Terraform creates. The full setup guide is in [`JENKINS.md`](./JENKINS.md). The pipeline is the [`Jenkinsfile`](./Jenkinsfile), which uses a **Jenkins shared library** for its steps.
 
-#### 3. **Start Jenkins (*If Not Running*):**
-> Get the Jenkins initial admin password:
-> ```bash
-> sudo systemctl enable jenkins
-> sudo systemctl restart jenkins
-> ```
-#### 4. **Install Essential Plugins:**
-> - Navigate to:
-> **Manage Jenkins → Plugins → Available Plugins**<br/>
-> - Search and install the following:<br/>
->   - **Docker Pipeline**<br/>
->   - **Pipeline View**
+| # | Stage | What happens |
+|---|-------|--------------|
+| 1 | Cleanup Workspace | Cleans the Jenkins workspace |
+| 2 | Clone Repository | Checks out this repo |
+| 3 | Build Docker Images | Builds the **app** and **migration** images **in parallel** |
+| 4 | Run Unit Tests | Calls the shared library's `run_tests` step |
+| 5 | Security Scan with Trivy | Scans the images with Trivy |
+| 6 | Push Docker Images | Pushes both images to Docker Hub **in parallel**, tagged with the Jenkins `BUILD_NUMBER` |
+| 7 | Update Kubernetes Manifests | Writes the new image tag into `kubernetes/` and commits it back to GitHub |
 
+**Jenkins setup, in short**
 
-#### 5. **Set Up Docker & GitHub Credentials in Jenkins (Global Credentials)**<br/>
->
-> - GitHub Credentials:
->   - Go to:
-**Jenkins → Manage Jenkins → Credentials → (Global) → Add Credentials**
-> - Use:
->   - Kind: **Username with password**
->   - ID: **github-credentials**<br/>
+1. Open `http://<public-ip>:8080` and unlock Jenkins with `sudo cat /var/lib/jenkins/secrets/initialAdminPassword`.
+2. Install the **Docker Pipeline** and **Pipeline View** plugins.
+3. Add two *Username with password* credentials under **Manage Jenkins → Credentials**: `github-credentials` and `docker-hub-credentials`.
+4. Add the shared library under **Manage Jenkins → System → Global Pipeline Libraries** (name `Shared`, default version `main`, pointing at your `Jenkins-shared-libs` repo).
+5. Create a **Pipeline** job named `EasyShop` using *Pipeline script from SCM* with script path `Jenkinsfile`, and enable *GitHub hook trigger for GITScm polling*.
+6. In the `Jenkinsfile`, change `DOCKER_IMAGE_NAME` and `DOCKER_MIGRATION_IMAGE_NAME` to your Docker Hub username.
+7. Add a GitHub webhook pointing to `http://<jenkins-url>:8080/github-webhook/`.
 
+---
 
-> - DockerHub Credentials:
-> Go to the same Global Credentials section
-> - Use:
->   - Kind: **Username with password**
->   - ID: **docker-hub-credentials**
-> [Notes:]
-> Use these IDs in your Jenkins pipeline for secure access to GitHub and DockerHub
+## 🚢 CD: Argo CD and Kubernetes
 
-#### 6. Jenkins Shared Library Setup:
-> - `Configure Trusted Pipeline Library`:
->   - Go to:
-> **Jenkins → Manage Jenkins → Configure System**
-> Scroll to Global Pipeline Libraries section
->
-> - **Add a New Shared Library:** 
-> - **Name:** shared
-> - **Default Version:** main
-> - **Project Repository URL:** `https://github.com/<your user-name/jenkins-shared-libraries`.
->
-> [Notes:] 
-> Make sure the repo contains a proper directory structure eq: vars/<br/>
-	
-#### 7. Setup Pipeline<br/>
-> - Create New Pipeline Job<br/>
->   - **Name:** EasyShop<br/>
->   - **Type:** Pipeline<br/>
-> Press `Okey`<br/>
+### Install Argo CD (from the bastion or any machine with `kubectl` access to the cluster)
 
-> > In **General**<br/>
-> > - **Description:** EasyShop<br/>
-> > - **Check the box:** `GitHub project`<br/>
-> > - **GitHub Repo URL:** `https://github.com/<your user-name/tws-e-commerce-app`<br/>
->
-> > In **Trigger**<br/>
-> > - **Check the box:**`GitHub hook trigger for GITScm polling`<br/>
->
-> > In **Pipeline**<br/>
-> > - **Definition:** `Pipeline script from SCM`<br/>
-> > - **SCM:** `Git`<br/>
-> > - **Repository URL:** `https://github.com/<your user-name/tws-e-commerce-app`<br/>
-> > - **Credentials:** `github-credentials`<br/>
-> > - **Branch:** master<br/>
-> > - **Script Path:** `Jenkinsfile`<br/>
-
-#### **Fork Required Repos**<br/>
-> > Fork App Repo:<br/>
-> > * Open the `Jenkinsfile`<br/>
-> > * Change the DockerHub username to yours<br/>
->
-> > **Fork Shared Library Repo:**<br/>
-> > * Edit `vars/update_k8s_manifest.groovy`<br/>
-> > * Update with your `DockerHub username`<br/>
-> 
-> > **Setup Webhook**<br/>
-> > In GitHub:<br/>
-> >  * Go to **`Settings` → `Webhooks`**<br/>
-> >  * Add a new webhook pointing to your Jenkins URL<br/>
-> >  * Select: **`GitHub hook trigger for GITScm polling`** in Jenkins job<br/>
->
-> > **Trigger the Pipeline**<br/>
-> > Click **`Build Now`** in Jenkins
-
-#### **8. CD – Continuous Deployment Setup**<br/>
-**Prerequisites:**<br/>
-Before configuring CD, make sure the following tools are installed:<br/>
-* Installations Required:<br/>
-**kubectl**<br/>
-**AWS CLI**
-
-**SSH into Bastion Server**<br/>
-* Connect to your Bastion EC2 instance via SSH.
-
-**Note:**<br/>
-This is not the node where Jenkins is running. This is the intermediate EC2 (Bastion Host) used for accessing private resources like your EKS cluster.
-
-**8. Configure AWS CLI on Bastion Server**
-Run the AWS configure command:<br/>
-```bash
-aws configure
-```
-Add your Access Key and Secret Key when prompted.
-
-**9. Update Kubeconfig for EKS**<br/>
-Run the following important command:
-```bash
-aws eks update-kubeconfig --region eu-west-1 --name tws-eks-cluster
-```
-* This command maps your EKS cluster with your Bastion server.
-* It helps to communicate with EKS components.
-
-**10. Argo CD Setup**<br/>
-Create a Namespace for Argo CD<br/>
 ```bash
 kubectl create namespace argocd
-```
-1. Install Argo CD using Manifest
-```bash
 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-```
-2. Watch Pod Creation
-```bash
-watch kubectl get pods -n argocd
-```
-3. This helps monitor when all Argo CD pods are up and running.<br/>
+kubectl get pods -n argocd
 
-4. Check Argo CD Services
-```bash
-kubectl get svc -n argocd
-```
-
-5. Change Argo CD Server Service to NodePort
-```bash
+# expose the UI
 kubectl patch svc argocd-server -n argocd -p '{"spec": {"type": "NodePort"}}'
-```
+kubectl port-forward svc/argocd-server -n argocd <local-port>:443 --address=0.0.0.0 &
 
-11. Access Argo CD GUI<br/>
-Check Argo CD Server Port (again, post NodePort change)<br/>
-```bash
-kubectl get svc -n argocd
-```
-1. Port Forward to Access Argo CD in Browser<br/>
- Forward Argo CD service to access the GUI:
-```bash
-kubectl port-forward svc/argocd-server -n argocd <your-port>:443 --address=0.0.0.0 &
-```
-2. Replace <your-port> with a local port of your choice (e.g., 8080).<br/>
- Now, open https://<bastion-ip>:<your-port> in your browser.
-
-
-Get the Argo CD Admin Password<br/>
-```bash
+# initial admin password
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
 ```
-1. Log in to the Argo CD GUI
-* Username: admin
-* Password: (Use the decoded password from the previous command)
 
-2. Update Your Password
-* On the left panel of Argo CD GUI, click on "User Info"
-* Select Update Password and change it.
+Log in as `admin`, then click **New App** and use:
 
-### **Deploy Your Application in Argo CD GUI**<br/>
+| Field | Value |
+|-------|-------|
+| Project | `default` |
+| Sync policy | `Automatic` |
+| Repository URL | this repo |
+| Path | `kubernetes` |
+| Cluster URL | `https://kubernetes.default.svc` |
+| Namespace | `easyshop` |
 
-> 1. On the Argo CD homepage, click on the “New App” button.<br/>
+### Kubernetes manifests
 
-> 2. Fill in the following details:<br/>
->  -  **Application Name:**
-> `Enter your desired app name`
->  -  **Project Name:**
-> Select `default` from the dropdown.
->    * **Sync Policy:**
-> Choose `Automatic`.
+| Manifest | What it defines |
+|----------|-----------------|
+| `01-namespace.yml` | `easyshop` namespace |
+| `02-mongodb-pv.yaml` / `03-mongodb-pvc.yml` | 5 Gi persistent volume and claim for MongoDB |
+| `04-configmap.yml` / `05-secrets.yml` | App configuration and secrets |
+| `06-mongodb-service.yml` / `07-mongodb-statefulsets.yml` | MongoDB StatefulSet with CPU and memory requests and limits |
+| `08-easyshop-deployment.yml` | App Deployment with **2 replicas**, resource limits, and **startup, readiness and liveness probes** on port 3000 |
+| `09-easyshop-service.yml` | NodePort Service (80 → 3000, node port 30000) |
+| `10-ingress.yml` | NGINX Ingress with TLS and SSL redirect |
+| `11-hpa-yml` | **HorizontalPodAutoscaler**: 2 to 5 replicas at 70% average CPU |
+| `12-migration-job.yml` | One-time Job that seeds the database |
+| `00-cluster-issur.yaml` | cert-manager `ClusterIssuer` for Let's Encrypt (`letsencrypt-prod`) |
 
-> 3. In the `Source` section:
-> - **Repo URL:**
-> Add the Git repository URL that contains your Kubernetes manifests.
-> - **Path:** 
- `Kubernetes` (or the actual path inside the repo where your manifests reside)
+---
 
-> 4. In the “Destination” section:
->  -  **Cluster URL:**
- https://kubernetes.default.svc (usually shown as "default")
->  -    **Namespace:**
- tws-e-commerce-app (or your desired namespace)
+## 🔒 Ingress and HTTPS
 
-> 5. Click on “Create”.
+**1. Install the NGINX Ingress Controller**
 
-## Nginx ingress controller:<br/>
-> 1. Install the Nginx Ingress Controller using Helm:
 ```bash
 kubectl create namespace ingress-nginx
-```
-> 2. Add the Nginx Ingress Controller Helm repository:
-```bash
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
 helm repo update
-```
-> 3. Install the Nginx Ingress Controller:
-```bash
 helm install nginx-ingress ingress-nginx/ingress-nginx \
   --namespace ingress-nginx \
   --set controller.service.type=LoadBalancer
-```
-> 4. Check the status of the Nginx Ingress Controller:
-```bash
-kubectl get pods -n ingress-nginx
-```
-> 5. Get the external IP address of the LoadBalancer service:
-```bash
 kubectl get svc -n ingress-nginx
 ```
 
-## Install Cert-Manager
+**2. Install cert-manager**
 
-> 1. **Jetpack:** Add the Jetstack Helm repository:
 ```bash
 helm repo add jetstack https://charts.jetstack.io
 helm repo update
-```
-> 2. **Cert-Manager:** Install the Cert-Manager Helm chart:
-```bash
 helm install cert-manager jetstack/cert-manager \
-  --namespace cert-manager \
-  --create-namespace \
-  --version v1.12.0 \
-  --set installCRDs=true
-``` 
-> 3. **Check pods:**Check the status of the Cert-Manager pods:
-```bash
+  --namespace cert-manager --create-namespace \
+  --version v1.12.0 --set installCRDs=true
 kubectl get pods -n cert-manager
 ```
 
-> 4. **DNS Setup:** Find your DNS name from the LoadBalancer service:
+**3. Point your domain at the load balancer**
+
 ```bash
-kubectl get svc nginx-ingress-ingress-nginx-controller -n ingress-nginx -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+kubectl get svc nginx-ingress-ingress-nginx-controller -n ingress-nginx \
+  -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 ```
-> 5. Create a DNS record for your domain pointing to the LoadBalancer IP.
-> - Go to your godaddy dashboard and create a new CNAME record and map the DNS just your got in the terminal.
 
+Create a **CNAME** record for your domain pointing to that hostname.
 
-### **HTTPS:**
-> #### 1. **Update your manifests to enable HTTPS:**
-> > `04-configmap.yaml`
-> > ```bash
-> > apiVersion: v1
-> > kind: ConfigMap
-> > metadata:
-> >   name: easyshop-config
-> >   namespace: easyshop
-> > data:
-> >   MONGODB_URI: "mongodb://mongodb-service:27017/easyshop"
-> >   NODE_ENV: "production"
-> >   NEXT_PUBLIC_API_URL: "https://easyshop.letsdeployit.com/api"
-> >   NEXTAUTH_URL: "https://easyshop.letsdeployit.com/"
-> >   NEXTAUTH_SECRET: "HmaFjYZ2jbUK7Ef+wZrBiJei4ZNGBAJ5IdiOGAyQegw="
-> >   JWT_SECRET: "e5e425764a34a2117ec2028bd53d6f1388e7b90aeae9fa7735f2469ea3a6cc8c"
-> > ```
+**4. Enable HTTPS**
 
-> #### 2. **Update your manifests to enable HTTPS:**
-> > `10-ingress.yaml`
-> > ```bash
-> > apiVersion: networking.k8s.io/v1
-> > kind: Ingress
-> > metadata:
-> >   name: easyshop-ingress
-> >   namespace: easyshop
-> >   annotations:
-> >     nginx.ingress.kubernetes.io/proxy-body-size: "50m"
-> >     kubernetes.io/ingress.class: "nginx"
-> >     cert-manager.io/cluster-issuer: "letsencrypt-prod"
-> >     nginx.ingress.kubernetes.io/ssl-redirect: "true"
-> > spec:
-> >   tls:
-> >   - hosts:
-> >     - easyshop.letsdeployit.com
-> >     secretName: easyshop-tls
-> >   rules:
-> >   - host: easyshop.letsdeployit.com
-> >     http:
-> >       paths:
-> >       - path: /
-> >         pathType: Prefix
-> >         backend:
-> >           service:
-> >             name: easyshop-service
-> >             port:
-> >               number: 80
-> > ```
+- In `04-configmap.yml`, set `NEXT_PUBLIC_API_URL` and `NEXTAUTH_URL` to your `https://` domain.
+- In `10-ingress.yml`, add the annotation `cert-manager.io/cluster-issuer: "letsencrypt-prod"`, set your hostname, and set the TLS `secretName` to `easyshop-tls`.
 
-> #### 3. **Apply your manifests:**
-> ```bash
-> kubectl apply -f 00-cluster-issuer.yaml
-> kubectl apply -f 04-configmap.yaml
-> kubectl apply -f 10-ingress.yaml
-> ```
+```bash
+kubectl apply -f kubernetes/00-cluster-issuer.yaml    # file in the repo: 00-cluster-issur.yaml
+kubectl apply -f kubernetes/04-configmap.yml
+kubectl apply -f kubernetes/10-ingress.yml
+```
 
-> #### 4. **Commands to check the status:**
->
->> ```bash
->> kubectl get certificate -n easyshop
->> ```
+**5. Check the certificate**
 
->> ```bash
->> kubectl describe certificate easyshop-tls -n easyshop
->> ```
->
->> ```bash
->> kubectl logs -n cert-manager -l app=cert-manager
->> ```
->
->> ```bash
->> kubectl get challenges -n easyshop
->> ```
->
->> ```bash
->> kubectl describe challenges -n easyshop
->> ```
+```bash
+kubectl get certificate -n easyshop
+kubectl describe certificate easyshop-tls -n easyshop
+kubectl get challenges -n easyshop
+kubectl logs -n cert-manager -l app=cert-manager
+```
 
-## **Congratulations!** <br/>
-![EasyShop Website Screenshot](./public/Deployed.png)
+---
 
-### Your project is now deployed.
+## 💻 Local Development
+
+Requires Node.js 18+ and a running MongoDB.
+
+```bash
+npm install
+# create .env.local as shown above, with MONGODB_URI pointing to your local MongoDB
+npm run migrate      # seed the database
+npm run dev          # http://localhost:3000
+```
+
+| Script | Command |
+|--------|---------|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build (standalone output) |
+| `npm run start` | Start the production build |
+| `npm run lint` | Run ESLint |
+| `npm run migrate` | Seed MongoDB from `.db/db.json` |
+
+---
+
+## ⚠️ Before You Deploy
+
+- **Use your own secrets.** Generate fresh `NEXTAUTH_SECRET` and `JWT_SECRET` values with the `openssl` commands above. Don't reuse example values, and don't commit real secrets to `04-configmap.yml`, `05-secrets.yml` or `.env`.
+- **Use your own images.** Update the image names in `08-easyshop-deployment.yml` and `12-migration-job.yml`, and in the `Jenkinsfile`, to your Docker Hub username.
+- **Use your own domain** in `04-configmap.yml`, `10-ingress.yml` and `00-cluster-issur.yaml` (the Let's Encrypt contact email).
+- **Restrict the security group** in `terraform/ec2.tf`. Ports 22 and 8080 are open to `0.0.0.0/0` by default.
+- **Match the region and cluster name** in your `aws eks update-kubeconfig` command to the values Terraform outputs (`us-east-2` and `eks-cluster` by default).
